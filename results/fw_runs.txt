@@ -1,0 +1,6 @@
+SEQ mode=fixed difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=262144 elapsed_ms=76.205 hashes_per_sec=3439980.46
+SEQ mode=fixed difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=262144 elapsed_ms=77.001 hashes_per_sec=3404420.67
+SEQ mode=fixed difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=262144 elapsed_ms=76.142 hashes_per_sec=3442849.63
+OMP mode=fixed schedule=static threads=2 diff=16 found=1 nonce=0002da70 hashes=262144 elapsed_ms=46.134 hps=5682252.81
+OMP mode=fixed schedule=static threads=2 diff=16 found=1 nonce=0002da70 hashes=262144 elapsed_ms=52.033 hps=5038056.79
+OMP mode=fixed schedule=static threads=2 diff=16 found=1 nonce=0002da70 hashes=262144 elapsed_ms=80.383 hps=3261174.49

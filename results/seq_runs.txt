@@ -1,0 +1,5 @@
+run=1 mode=mine difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=186993 elapsed_ms=53.943 hashes_per_sec=3466502.11
+run=2 mode=mine difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=186993 elapsed_ms=59.222 hashes_per_sec=3157483.46
+run=3 mode=mine difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=186993 elapsed_ms=57.383 hashes_per_sec=3258684.82
+run=4 mode=mine difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=186993 elapsed_ms=58.317 hashes_per_sec=3206493.26
+run=5 mode=mine difficulty=16 found=1 nonce=0002da70 nonce_dec=186992 digest=00004181c6195375b2a17946c7119706d15c28d7a3bd193fd4e5e18aa1030ca2 hashes=186993 elapsed_ms=57.654 hashes_per_sec=3243387.08

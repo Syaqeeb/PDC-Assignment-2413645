@@ -1,0 +1,7 @@
+impl,threads,schedule,runs,mean_ms,stdev_ms,speedup_vs_seq,efficiency_pct
+sequential,1,none,5,57.304,2.008,1.000,100.00
+openmp,1,static,5,3214.240,99.559,0.018,1.78
+openmp,2,dynamic,5,1663.800,97.574,0.034,1.72
+openmp,2,static,5,1836.880,468.960,0.031,1.56
+openmp,4,static,5,1682.135,82.100,0.034,0.85
+openmp,8,static,5,1687.241,68.258,0.034,0.42
