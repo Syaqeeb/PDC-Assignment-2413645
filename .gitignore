@@ -1,2 +1,3 @@
 sequential/mining_cpu
 openmp/mining_openmp
+build/
