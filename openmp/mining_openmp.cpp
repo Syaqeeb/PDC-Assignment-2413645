@@ -1,100 +1,78 @@
-#include <chrono>
+// Build: g++ -O3 -fopenmp mining_openmp.cpp -lcrypto -o mining_openmp
+#include <omp.h>
+#include <openssl/evp.h>
+#include <algorithm>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <iostream>
 #include <string>
-#include <omp.h>
-#include <openssl/evp.h>
+#include <vector>
 
-static bool valid_digest(const unsigned char d[32], int diff) {
-    int bytes = diff / 8;
-    int bits = diff % 8;
-    for (int i = 0; i < bytes; ++i) if (d[i] != 0) return false;
-    if (bits > 0 && (d[bytes] & (0xFFu << (8 - bits))) != 0) return false;
-    return true;
+static const char *HEADER = "PDC2026-PARALLEL-MINING";
+
+static void sha256_nonce(EVP_MD_CTX *ctx, uint32_t nonce, unsigned char d[32]) {
+    char msg[64];
+    int len = std::snprintf(msg, sizeof(msg), "%s%08x", HEADER, nonce);
+    EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr);
+    EVP_DigestUpdate(ctx, msg, len);
+    EVP_DigestFinal_ex(ctx, d, nullptr);
 }
 
-int main(int argc, char** argv) {
-    std::string header = "PDC2026-PARALLEL-MINING";
-    int diff = 16;
-    int threads = 4;
-    std::string sched = "static";
-    bool fixed = false;
-    uint64_t count = 0;
+static bool valid_digest(const unsigned char d[32], int diff) {
+    for (int i = 0; i < diff / 8; ++i)
+        if (d[i] != 0) return false;
+    int bits = diff % 8;
+    return bits == 0 || (d[diff / 8] >> (8 - bits)) == 0;
+}
 
-    for (int i = 1; i < argc; ++i) {
-        std::string a = argv[i];
-        if (a == "--difficulty" && i + 1 < argc) diff = std::atoi(argv[++i]);
-        else if (a == "--threads" && i + 1 < argc) threads = std::atoi(argv[++i]);
-        else if (a == "--schedule" && i + 1 < argc) sched = argv[++i];
-        else if (a == "--mode" && i + 1 < argc) fixed = (std::string(argv[++i]) == "fixed");
-        else if (a == "--count" && i + 1 < argc) count = std::strtoull(argv[++i], nullptr, 10);
+int main(int argc, char **argv) {
+    int diff = 16, threads = omp_get_max_threads();
+    std::string sched = "static", mode = "mine";
+    uint64_t count = 262144;
+    for (int i = 1; i + 1 < argc; i += 2) {
+        std::string a = argv[i], v = argv[i + 1];
+        if (a == "--difficulty") diff = std::atoi(v.c_str());
+        else if (a == "--threads") threads = std::atoi(v.c_str());
+        else if (a == "--schedule") sched = v;
+        else if (a == "--mode") mode = v;
+        else if (a == "--count") count = std::strtoull(v.c_str(), nullptr, 10);
     }
-
-    uint64_t limit = fixed ? count : 4294967296ULL;
-    if (limit > 4294967296ULL) limit = 4294967296ULL;
+    const bool fixed = (mode == "fixed");
+    const uint64_t limit = fixed ? count : (1ULL << 32);
+    // Mining searches one window at a time, so it can stop after a hit.
+    const uint64_t window = fixed ? limit : (1ULL << 16);
 
     omp_set_num_threads(threads);
-    if (sched == "dynamic") omp_set_schedule(omp_sched_dynamic, 4096);
-    else { sched = "static"; omp_set_schedule(omp_sched_static, 0); }
+    omp_set_schedule(sched == "dynamic" ? omp_sched_dynamic : omp_sched_static,
+                     sched == "dynamic" ? 1024 : 0);
 
-    auto t0 = std::chrono::steady_clock::now();
-    uint64_t total = 0;
-    bool found = false;
-    uint32_t best = 0xFFFFFFFFu;
-    unsigned char best_d[32] = {0};
-    int stop_flag = 0;
+    std::vector<EVP_MD_CTX *> ctx(threads);
+    for (auto &c : ctx) c = EVP_MD_CTX_new();
 
-    #pragma omp parallel reduction(+:total)
-    {
-        EVP_MD_CTX* ctx = EVP_MD_CTX_new();
-        uint64_t local_n = 0;
-        char buf[16];
-        unsigned char d[32];
-        unsigned int len = 0;
-
-        #pragma omp for schedule(runtime)
-        for (uint64_t n = 0; n < limit; ++n) {
-            int stopped = 0;
-            uint32_t cur_best = 0xFFFFFFFFu;
-            #pragma omp atomic read
-            stopped = stop_flag;
-            #pragma omp atomic read
-            cur_best = best;
-            if (!fixed && stopped && n > cur_best) continue;
-
-            std::snprintf(buf, sizeof(buf), "%08x", static_cast<uint32_t>(n));
-            std::string msg = header + buf;
-            EVP_DigestInit_ex(ctx, EVP_sha256(), nullptr);
-            EVP_DigestUpdate(ctx, msg.data(), msg.size());
-            EVP_DigestFinal_ex(ctx, d, &len);
-            ++local_n;
-
-            if (valid_digest(d, diff)) {
-                uint32_t cand = static_cast<uint32_t>(n);
-                #pragma omp critical
-                {
-                    if (!found || cand < best) {
-                        found = true;
-                        best = cand;
-                        std::memcpy(best_d, d, 32);
-                    }
-                    if (!fixed) stop_flag = 1;
-                }
-            }
+    uint64_t best = UINT64_MAX, hashes = 0;
+    const double t0 = omp_get_wtime();
+    for (uint64_t base = 0; base < limit && best == UINT64_MAX; base += window) {
+        const uint64_t end = std::min(base + window, limit);
+        #pragma omp parallel for default(none) shared(ctx, base, end, diff) \
+            schedule(runtime) reduction(min:best) reduction(+:hashes)
+        for (uint64_t n = base; n < end; ++n) {
+            unsigned char d[32];
+            sha256_nonce(ctx[omp_get_thread_num()], static_cast<uint32_t>(n), d);
+            ++hashes;
+            if (valid_digest(d, diff) && n < best) best = n;
         }
-        EVP_MD_CTX_free(ctx);
-        total += local_n;
     }
+    const double ms = (omp_get_wtime() - t0) * 1000.0;
 
-    auto t1 = std::chrono::steady_clock::now();
-    double ms = std::chrono::duration<double, std::milli>(t1 - t0).count();
-    double hps = ms > 0 ? (total / (ms / 1000.0)) : 0.0;
+    const bool found = best != UINT64_MAX;
+    unsigned char d[32] = {0};
+    if (found) sha256_nonce(ctx[0], static_cast<uint32_t>(best), d);
+    for (auto c : ctx) EVP_MD_CTX_free(c);
 
-    std::printf("mode=%s schedule=%s threads=%d diff=%d found=%d nonce=%08x hashes=%llu elapsed_ms=%.3f hps=%.2f\n",
-                fixed ? "fixed" : "mine", sched.c_str(), threads, diff, found ? 1 : 0,
-                found ? best : 0u, (unsigned long long)total, ms, hps);
-    return 0;
+    std::printf("mode=%s schedule=%s threads=%d diff=%d found=%d nonce=%08x digest=",
+                mode.c_str(), sched.c_str(), threads, diff, found,
+                found ? static_cast<uint32_t>(best) : 0u);
+    for (unsigned char byte : d) std::printf("%02x", byte);
+    std::printf(" hashes=%llu elapsed_ms=%.3f hps=%.2f\n",
+                static_cast<unsigned long long>(hashes), ms, hashes / (ms / 1000.0));
 }
